@@ -1,5 +1,10 @@
 # LAN Voice · 局域网语音通话（PC 互通版）
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-2dd4bf.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Nightday233/lan-voice)](https://github.com/Nightday233/lan-voice/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64-0a1815.svg)](#)
+[![Rust](https://img.shields.io/badge/rust-1.8x-orange.svg)](#)
+
 按《Rust 跨端语音通话：四端构建手册》的架构先落地的 **PC（Windows）互通** 版本：
 同一份 Rust 语音核心 `callcore`，加一个 Slint + cpal 的桌面壳，两台（或多台）同一局域网内的电脑
 可以直接点对点语音通话，**不需要服务器、不需要账号**。Android / iOS 壳按手册后续章节再接入。
