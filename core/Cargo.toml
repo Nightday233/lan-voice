@@ -1,0 +1,18 @@
+[package]
+name = "callcore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Platform-independent Rust voice-call core (protocol, crypto, Opus, jitter buffer, call state machine)"
+
+[lib]
+name = "callcore"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[dependencies]
+opus = "0.4"
+chacha20poly1305 = "0.10"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+hkdf = "0.12"
+sha2 = "0.10"
+rand = "0.8"

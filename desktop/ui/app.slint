@@ -1,0 +1,831 @@
+// LAN Voice — desktop shell UI (Slint).
+// All state arrives from Rust via properties; all actions leave via callbacks.
+
+component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger: false;
+    in property <bool> secondary: false;
+    in property <bool> active: true;
+    callback clicked();
+
+    height: 50px;
+    border-radius: 14px;
+    border-width: root.secondary ? 1px : 0px;
+    border-color: #2b554c;
+    opacity: root.active ? 1.0 : 0.42;
+    background: !root.active ? #23403a
+        : root.danger ? (ta.pressed ? #c22d47 : (ta.has-hover ? #f65c74 : #e5485f))
+        : root.secondary ? (ta.pressed ? #14261f : (ta.has-hover ? #1f3f37 : #17302a))
+        : (ta.pressed ? #11b3a0 : (ta.has-hover ? #33e6cf : #1bd0ba));
+    animate background { duration: 110ms; }
+
+    Text {
+        text: root.label;
+        color: root.secondary ? #d9f2ec : (root.danger ? #ffffff : #04241f);
+        font-size: 15px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { if (root.active) { root.clicked(); } }
+    }
+}
+
+component MeterRow inherits Rectangle {
+    in property <string> label;
+    in property <float> level: 0.0;
+    in property <color> bar-color: #2dd4bf;
+    in property <string> state-text: "";
+    in property <bool> dim: false;
+
+    height: 26px;
+    background: transparent;
+
+    HorizontalLayout {
+        spacing: 12px;
+        Text {
+            text: root.label;
+            color: #86a69e;
+            font-size: 12px;
+            width: 54px;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 10px;
+            border-radius: 5px;
+            background: #17302b;
+            Rectangle {
+                x: 0;
+                y: 0;
+                height: parent.height;
+                width: parent.width * (root.dim ? 0.0 : root.level);
+                border-radius: 5px;
+                background: root.bar-color;
+                animate width { duration: 90ms; }
+            }
+        }
+        Text {
+            text: root.state-text;
+            color: #6f9088;
+            font-size: 11px;
+            width: 52px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "LAN Voice · 局域网语音";
+    icon: @image-url("../assets/app-icon.png");
+    width: 1020px;
+    height: 744px;
+    background: #07110f;
+    default-font-family: "Microsoft YaHei UI";
+    default-font-size: 14px;
+
+    // ---- state pushed from Rust ----
+    in-out property <int> phase: 0;            // 0 idle, 1 outgoing, 2 remote ringing, 3 incoming, 4 in call
+    in-out property <string> dial-addr: "";
+    in property <string> local-name: "—";
+    in property <string> local-addr: "—";
+    in property <string> audio-in-info: "";
+    in property <string> audio-out-info: "";
+    in property <string> peer-name: "";
+    in property <string> peer-addr: "";
+    in property <string> peer-initial: "?";
+    in property <string> sas-digits: "—";
+    in property <string> call-time: "00:00";
+    in property <string> status-hint: "";
+    in property <string> stats-text: "";
+    in property <string> log-text: "";
+    in property <string> scan-label: "查找局域网好友";
+    in property <bool> muted: false;
+    in property <float> tx-level: 0.0;
+    in property <float> rx-level: 0.0;
+    in property <bool> discovering: false;
+    in property <[string]> peer-labels: [];
+    in property <[string]> peer-addrs: [];
+    in property <string> fatal: "";
+
+    // ---- actions to Rust ----
+    callback dial();
+    callback hangup();
+    callback accept();
+    callback toggle-mute();
+    callback discover();
+    callback dial-peer(string);
+    callback quit();
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: @linear-gradient(135deg, #07110f 0%, #0a1a16 45%, #071310 100%);
+
+        HorizontalLayout {
+            spacing: 0px;
+
+            // ================= SIDEBAR =================
+            Rectangle {
+                width: 320px;
+                background: #0a1815;
+
+                VerticalLayout {
+                    padding-left: 22px;
+                    padding-right: 22px;
+                    padding-top: 24px;
+                    padding-bottom: 20px;
+                    spacing: 14px;
+
+                    // brand
+                    HorizontalLayout {
+                        height: 46px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 46px;
+                            height: 46px;
+                            border-radius: 15px;
+                            background: @linear-gradient(135deg, #35ecd4 0%, #0e9c8e 100%);
+                            Text {
+                                text: "L";
+                                color: #032019;
+                                font-size: 23px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            Text {
+                                text: "LAN VOICE";
+                                color: #f2fbf8;
+                                font-size: 17px;
+                                font-weight: 800;
+                                letter-spacing: 2.4px;
+                            }
+                            Text {
+                                text: "局域网语音通话";
+                                color: #7f9f97;
+                                font-size: 12px;
+                            }
+                        }
+                    }
+
+                    // local info card
+                    Rectangle {
+                        height: 218px;
+                        border-radius: 18px;
+                        background: #10231e;
+                        border-width: 1px;
+                        border-color: #1d3a34;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 7px;
+                            Text {
+                                text: "本机信息";
+                                color: #65877f;
+                                font-size: 11px;
+                                letter-spacing: 1.5px;
+                            }
+                            Text {
+                                text: root.local-name;
+                                color: #eefaf6;
+                                font-size: 17px;
+                                font-weight: 700;
+                                overflow: elide;
+                            }
+                            Rectangle { height: 1px; background: #1b3630; }
+                            Text {
+                                text: "本机地址（告诉对方）";
+                                color: #65877f;
+                                font-size: 11px;
+                            }
+                            Text {
+                                text: root.local-addr;
+                                color: #5eead4;
+                                font-size: 19px;
+                                font-weight: 700;
+                                overflow: elide;
+                            }
+                            VerticalLayout {
+                                spacing: 3px;
+                                Text {
+                                    text: root.audio-in-info;
+                                    color: #6f9088;
+                                    font-size: 11px;
+                                    wrap: no-wrap;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: root.audio-out-info;
+                                    color: #6f9088;
+                                    font-size: 11px;
+                                    wrap: no-wrap;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+
+                    ActionButton {
+                        height: 44px;
+                        label: root.scan-label;
+                        secondary: true;
+                        active: !root.discovering;
+                        clicked => { root.discover(); }
+                    }
+
+                    // discovered peers
+                    if root.peer-labels.length > 0: VerticalLayout {
+                        spacing: 7px;
+                        for p[idx] in root.peer-labels: Rectangle {
+                            height: 42px;
+                            border-radius: 11px;
+                            background: peer-touch.has-hover ? #17322c : #10241f;
+                            border-width: 1px;
+                            border-color: #1d3a34;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 8px;
+                                Text {
+                                    text: p;
+                                    color: #d9efe9;
+                                    font-size: 13px;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: "呼叫";
+                                    color: #2dd4bf;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            peer-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.dial-peer(root.peer-addrs[idx]); }
+                            }
+                        }
+                    }
+                    if root.peer-labels.length == 0: Text {
+                        text: root.discovering
+                            ? "正在向局域网广播探测，等待附近设备回应…"
+                            : "未发现在线设备。让另一台电脑打开本软件并连到同一局域网，再点击上方按钮重新扫描。";
+                        color: #5f8079;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+
+                    // footer
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: "Rust core · Opus 48 kHz · 端到端加密";
+                            color: #58776f;
+                            font-size: 11px;
+                        }
+                        Text {
+                            text: "仅在同一局域网内直连，无需服务器";
+                            color: #46635c;
+                            font-size: 11px;
+                        }
+                    }
+                }
+            }
+
+            // ================= MAIN =================
+            VerticalLayout {
+                padding-left: 34px;
+                padding-right: 34px;
+                padding-top: 26px;
+                padding-bottom: 22px;
+                spacing: 14px;
+
+                // header
+                HorizontalLayout {
+                    height: 56px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 3px;
+                        Text {
+                            text: root.phase == 0 ? "拨打电话"
+                                : root.phase == 3 ? "来电提醒"
+                                : root.phase == 4 ? "通话中" : "呼叫中";
+                            color: #f2fbf8;
+                            font-size: 24px;
+                            font-weight: 800;
+                        }
+                        Text {
+                            text: root.status-hint;
+                            color: #7f9e96;
+                            font-size: 13px;
+                            overflow: elide;
+                        }
+                    }
+                    Rectangle {
+                        width: 124px;
+                        height: 34px;
+                        border-radius: 17px;
+                        background: #10241f;
+                        border-width: 1px;
+                        border-color: #1f3d36;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 7px;
+                            Rectangle {
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: root.phase == 4 ? #34d399
+                                    : root.phase == 3 ? #fbbf24
+                                    : root.phase == 0 ? #557c73 : #38bdf8;
+                            }
+                            Text {
+                                text: root.phase == 4 ? "通话中"
+                                    : root.phase == 3 ? "来电"
+                                    : root.phase == 0 ? "空闲" : "呼叫中";
+                                color: #bfe0d8;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                // ---------- IDLE ----------
+                if root.phase == 0: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: 16px;
+
+                    Rectangle {
+                        height: 306px;
+                        border-radius: 24px;
+                        background: #0f211d;
+                        border-width: 1px;
+                        border-color: #1c3833;
+
+                        VerticalLayout {
+                            padding: 28px;
+                            spacing: 16px;
+
+                            HorizontalLayout {
+                                height: 64px;
+                                spacing: 16px;
+                                Rectangle {
+                                    width: 64px;
+                                    height: 64px;
+                                    border-radius: 32px;
+                                    background: @linear-gradient(135deg, #1b4a42 0%, #0f2c27 100%);
+                                    border-width: 1px;
+                                    border-color: #2a5a50;
+                                    Text {
+                                        text: "LAN";
+                                        color: #5eead4;
+                                        font-size: 15px;
+                                        font-weight: 800;
+                                        letter-spacing: 1px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 4px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: "开始一次局域网通话";
+                                        color: #f2fbf8;
+                                        font-size: 22px;
+                                        font-weight: 800;
+                                    }
+                                    Text {
+                                        text: "输入对方界面显示的本机地址，或从左侧发现结果中一键呼叫。";
+                                        color: #86a69e;
+                                        font-size: 13px;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 54px;
+                                spacing: 12px;
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 54px;
+                                    border-radius: 14px;
+                                    background: #0a1815;
+                                    border-width: 1px;
+                                    border-color: addr-input.has-focus ? #2dd4bf : #21443c;
+
+                                    if root.dial-addr == "": Text {
+                                        x: 17px;
+                                        width: parent.width - 34px;
+                                        height: parent.height;
+                                        text: "例如 192.168.1.23:9000";
+                                        color: #4f6f68;
+                                        font-size: 16px;
+                                        vertical-alignment: center;
+                                    }
+
+                                    addr-input := TextInput {
+                                        x: 16px;
+                                        width: parent.width - 32px;
+                                        height: parent.height;
+                                        color: #f2fbf8;
+                                        font-size: 16px;
+                                        vertical-alignment: center;
+                                        single-line: true;
+                                        text <=> root.dial-addr;
+                                        accepted => { root.dial(); }
+                                    }
+                                }
+                                ActionButton {
+                                    width: 122px;
+                                    height: 54px;
+                                    label: "呼叫";
+                                    active: root.dial-addr != "";
+                                    clicked => { root.dial(); }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 42px;
+                                spacing: 8px;
+                                Text {
+                                    text: "提示";
+                                    color: #2dd4bf;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: "默认端口 9000。同一台电脑开两个实例测试时，第二个用 lanvoice.exe --port 9001 启动，再呼叫 127.0.0.1:9001。";
+                                    color: #64847c;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ---------- OUTGOING / REMOTE RINGING ----------
+                if root.phase == 1 || root.phase == 2: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: 14px;
+
+                    Rectangle {
+                        width: 136px;
+                        height: 136px;
+                        border-radius: 68px;
+                        background: @linear-gradient(135deg, #1e5c52 0%, #0c342e 100%);
+                        border-width: 2px;
+                        border-color: #2a6e62;
+                        Text {
+                            text: root.peer-initial;
+                            color: #eafffa;
+                            font-size: 48px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: root.peer-name;
+                        color: #f3fcf9;
+                        font-size: 28px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: root.peer-addr;
+                        color: #7fa39a;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: root.status-hint;
+                        color: #5eead4;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                    }
+                    Rectangle { height: 4px; background: transparent; }
+                    ActionButton {
+                        width: 200px;
+                        height: 52px;
+                        label: "取消呼叫";
+                        danger: true;
+                        clicked => { root.hangup(); }
+                    }
+                }
+
+                // ---------- INCOMING ----------
+                if root.phase == 3: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: 12px;
+
+                    Rectangle {
+                        width: 122px;
+                        height: 122px;
+                        border-radius: 61px;
+                        background: @linear-gradient(135deg, #2c6e63 0%, #11423a 100%);
+                        border-width: 2px;
+                        border-color: #34d399;
+                        Text {
+                            text: root.peer-initial;
+                            color: #effffb;
+                            font-size: 44px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: "来 电";
+                        color: #34d399;
+                        font-size: 13px;
+                        font-weight: 700;
+                        letter-spacing: 3px;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: root.peer-name;
+                        color: #f3fcf9;
+                        font-size: 30px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: root.peer-addr + " 正在呼叫你";
+                        color: #7fa39a;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                    }
+                    Rectangle { height: 8px; background: transparent; }
+                    HorizontalLayout {
+                        height: 54px;
+                        alignment: center;
+                        spacing: 22px;
+                        ActionButton {
+                            width: 172px;
+                            height: 54px;
+                            label: "拒绝";
+                            danger: true;
+                            clicked => { root.hangup(); }
+                        }
+                        ActionButton {
+                            width: 172px;
+                            height: 54px;
+                            label: "接听";
+                            clicked => { root.accept(); }
+                        }
+                    }
+                }
+
+                // ---------- IN CALL ----------
+                if root.phase == 4: VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 12px;
+
+                    // peer header
+                    HorizontalLayout {
+                        height: 78px;
+                        spacing: 16px;
+                        Rectangle {
+                            width: 74px;
+                            height: 74px;
+                            border-radius: 37px;
+                            background: @linear-gradient(135deg, #1e5c52 0%, #0c342e 100%);
+                            border-width: 1px;
+                            border-color: #2a5a50;
+                            Text {
+                                text: root.peer-initial;
+                                color: #eafffa;
+                                font-size: 30px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 4px;
+                            Text {
+                                text: root.peer-name;
+                                color: #f3fcf9;
+                                font-size: 23px;
+                                font-weight: 800;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: root.peer-addr + "  ·  通话中 " + root.call-time;
+                                color: #7fa39a;
+                                font-size: 13px;
+                                overflow: elide;
+                            }
+                        }
+                        Rectangle {
+                            width: 116px;
+                            height: 38px;
+                            border-radius: 12px;
+                            background: root.muted ? #2b2413 : #10241f;
+                            border-width: 1px;
+                            border-color: root.muted ? #6b5a22 : #1f3d36;
+                            Text {
+                                text: root.muted ? "已静音" : "麦克风开启";
+                                color: root.muted ? #fbbf24 : #7ff0e0;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    // security code
+                    Rectangle {
+                        height: 92px;
+                        border-radius: 18px;
+                        background: #0f211d;
+                        border-width: 1px;
+                        border-color: #1c3833;
+                        HorizontalLayout {
+                            padding-left: 22px;
+                            padding-right: 22px;
+                            spacing: 14px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 3px;
+                                Text {
+                                    text: "安全码 · 请与对方口头核对，一致即表示通话未被窃听";
+                                    color: #86a69e;
+                                    font-size: 12px;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: root.sas-digits;
+                                    color: #5eead4;
+                                    font-size: 30px;
+                                    font-weight: 800;
+                                    letter-spacing: 6px;
+                                }
+                            }
+                            Text {
+                                text: "端到端加密\nOpus 48 kHz";
+                                color: #5f8079;
+                                font-size: 12px;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    // level meters + stats
+                    Rectangle {
+                        height: 118px;
+                        border-radius: 18px;
+                        background: #0f211d;
+                        border-width: 1px;
+                        border-color: #1c3833;
+                        VerticalLayout {
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            padding-top: 16px;
+                            padding-bottom: 14px;
+                            spacing: 10px;
+                            MeterRow {
+                                label: "麦克风";
+                                level: root.tx-level;
+                                bar-color: root.muted ? #6b7f7a : #2dd4bf;
+                                dim: root.muted;
+                                state-text: root.muted ? "静音" : (root.tx-level > 0.02 ? "收音中" : "无声");
+                            }
+                            MeterRow {
+                                label: "扬声器";
+                                level: root.rx-level;
+                                bar-color: #60a5fa;
+                                state-text: root.rx-level > 0.02 ? "播放中" : "无声";
+                            }
+                            Text {
+                                text: root.stats-text;
+                                color: #5f8079;
+                                font-size: 12px;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+
+                    HorizontalLayout {
+                        height: 54px;
+                        alignment: center;
+                        spacing: 14px;
+                        ActionButton {
+                            width: 186px;
+                            height: 54px;
+                            label: root.muted ? "取消静音" : "静音";
+                            secondary: true;
+                            clicked => { root.toggle-mute(); }
+                        }
+                        ActionButton {
+                            width: 186px;
+                            height: 54px;
+                            label: "挂断";
+                            danger: true;
+                            clicked => { root.hangup(); }
+                        }
+                    }
+                }
+
+                // ---------- LOG PANEL ----------
+                Rectangle {
+                    height: 96px;
+                    border-radius: 16px;
+                    background: #0d1d1a;
+                    border-width: 1px;
+                    border-color: #18322d;
+                    VerticalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
+                        spacing: 5px;
+                        HorizontalLayout {
+                            height: 14px;
+                            spacing: 8px;
+                            Text {
+                                text: "最近事件";
+                                color: #65877f;
+                                font-size: 11px;
+                                letter-spacing: 1.2px;
+                            }
+                        }
+                        Text {
+                            text: root.log-text;
+                            color: #86a69e;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                            max-lines: 4;
+                            overflow: elide;
+                            vertical-stretch: 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ================= FATAL OVERLAY =================
+        if root.fatal != "": Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            background: #06100e;
+            VerticalLayout {
+                alignment: center;
+                spacing: 16px;
+                padding: 80px;
+                Text {
+                    text: "无法启动 LAN Voice";
+                    color: #f2fbf8;
+                    font-size: 26px;
+                    font-weight: 800;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.fatal;
+                    color: #f8a4b0;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                ActionButton {
+                    width: 170px;
+                    height: 48px;
+                    label: "退出";
+                    clicked => { root.quit(); }
+                }
+            }
+        }
+    }
+}

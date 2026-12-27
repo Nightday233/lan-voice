@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="LAN Voice">
+  <title>LAN Voice</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16443b"/>
+      <stop offset="0.48" stop-color="#0c2823"/>
+      <stop offset="1" stop-color="#06110f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#2dd4bf" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#2dd4bf" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a9fdf0"/>
+      <stop offset="0.55" stop-color="#45e3cf"/>
+      <stop offset="1" stop-color="#17b3a0"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.075"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="0" y="0" width="1024" height="1024" rx="232"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <circle cx="512" cy="512" r="512" fill="url(#glow)"/>
+    <rect x="164" y="424" width="88" height="176" rx="44" fill="url(#bar)" opacity="0.45"/>
+    <rect x="316" y="336" width="88" height="352" rx="44" fill="url(#bar)" opacity="0.8"/>
+    <rect x="468" y="256" width="88" height="512" rx="44" fill="url(#bar)" opacity="1"/>
+    <rect x="620" y="336" width="88" height="352" rx="44" fill="url(#bar)" opacity="0.8"/>
+    <rect x="772" y="424" width="88" height="176" rx="44" fill="url(#bar)" opacity="0.45"/>
+    <rect width="1024" height="1024" fill="url(#sheen)"/>
+  </g>
+</svg>

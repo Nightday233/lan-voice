@@ -1,0 +1,6 @@
+# 使用阿里云 crates.io 稀疏镜像加速依赖下载（默认官方源较慢时可保留；如不需要可删除本文件）
+[source.crates-io]
+replace-with = "aliyun"
+
+[source.aliyun]
+registry = "sparse+https://mirrors.aliyun.com/crates.io-index/"
