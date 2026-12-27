@@ -202,5 +202,7 @@ pc-voice-chat/
 
 ## 9. 版本与许可
 
+- **许可**：[MIT](LICENSE) © 2026 Nightday233 —— 可自由使用、修改、再发布（保留版权与许可声明即可）。
+- **参考手册**：本项目按《Rust 跨端语音通话：iOS / Android / macOS / PC 构建手册》的架构先实现 PC 互通版；Android / iOS 壳与 macOS 版可按同一份 `core` 继续接入。
 - 版本：v0.1.0 · 2026-12-27（图标 + 音频热插拔）
 - 主要依赖：`opus 0.4`（libopus）、`chacha20poly1305 0.10`、`x25519-dalek 2`、`hkdf 0.12`、`sha2 0.10`、`cpal 0.15`、`slint 1.19`、`local-ip-address 0.6`；版本由 `Cargo.lock` 锁定。
